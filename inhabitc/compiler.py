@@ -96,7 +96,7 @@ def compile_source(
     source: str,
     target: str = "ts",
     allow_first: bool = False,
-    max_depth: int = 5,
+    max_depth: int = 7,
 ) -> CompileResult:
     try:
         program = parse(source)
@@ -178,7 +178,7 @@ def compile_file(
     path: str | Path,
     target: str = "ts",
     allow_first: bool = False,
-    max_depth: int = 5,
+    max_depth: int = 7,
 ) -> CompileResult:
     src = Path(path).read_text(encoding="utf-8")
     return compile_source(src, target=target, allow_first=allow_first, max_depth=max_depth)

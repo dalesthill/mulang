@@ -48,7 +48,7 @@ class Solver:
         self,
         env_functions: list[FnEntry],
         linear_types: set[str],
-        max_depth: int = 5,
+        max_depth: int = 7,
         max_proofs: int = 2,
     ):
         self.env_functions = env_functions
@@ -324,6 +324,14 @@ class Solver:
                             add(LetTerm(tmp_name, call_term, body), rem)
                             if enough():
                                 return solutions
+                    elif isinstance(fn_sig.ret, ArrowType):
+                        # Support curried application: bind intermediate `B -> C` and continue
+                        tmp_name = self._fresh("fn")
+                        ext_unres = unrestricted + (Binding(VarTerm(tmp_name), fn_sig.ret),)
+                        for body, rem in self._prove(goal, ext_unres, lin_after, next_used, depth + 1):
+                            add(LetTerm(tmp_name, call_term, body), rem)
+                            if enough():
+                                return solutions
 
         return solutions
 
@@ -423,6 +431,8 @@ class Solver:
     def _exact_ret_match(self, ret: Type, goal: Type) -> bool:
         if ret.key() == goal.key():
             return True
+        if isinstance(ret, ArrowType):
+            return self._exact_ret_match(ret.ret, goal)
         if isinstance(goal, UnionType):
             return any(v.payload and v.payload.key() == ret.key() for v in goal.variants)
         if isinstance(ret, UnionType):
@@ -432,6 +442,8 @@ class Solver:
     def _ret_mentions_goal(self, ret: Type, goal: Type) -> bool:
         if self._exact_ret_match(ret, goal):
             return True
+        if isinstance(ret, ArrowType):
+            return self._ret_mentions_goal(ret.ret, goal)
         if isinstance(goal, RecordType):
             return any(ft.key() == ret.key() for _, ft in goal.fields)
         if isinstance(goal, PairType):

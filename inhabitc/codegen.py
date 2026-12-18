@@ -207,6 +207,10 @@ def _emit_py_expr(term: Term) -> str:
         return f"{term.fn}({args})"
     if isinstance(term, LambdaTerm):
         ps = ", ".join(term.params)
+        # Flatten simple LetTerm(name, val, body) inside Python lambda via default-arg binding
+        if isinstance(term.body, LetTerm):
+            inner = term.body
+            return f"lambda {ps}: (lambda {inner.name}: {_emit_py_expr(inner.body)})({_emit_py_expr(inner.value)})"
         return f"lambda {ps}: {_emit_py_expr(term.body)}"
     raise ValueError(f"Expression form not supported directly in Python expr: {term!r}")
 

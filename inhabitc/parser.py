@@ -240,7 +240,7 @@ class Parser:
 
         first_name = self.expect("IDENT", "Expected field or refinement variable name").value
         self.expect("COLON", "Expected ':' after field name")
-        first_type = self.parse_type()
+        first_type = self.parse_atom()
 
         # Refinement type: `{ x: Int | x >= 0 }`
         if self.peek().kind == "PIPE":
