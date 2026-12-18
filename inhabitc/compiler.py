@@ -26,7 +26,7 @@ class CompileResult:
     warnings: list[str] = field(default_factory=list)
 
 
-def resolve_types(program: Program) -> tuple[dict[str, Type], set[str]]:
+def resolve_types(program: Program, warnings: list[str] | None = None) -> tuple[dict[str, Type], set[str]]:
     raw_map: dict[str, tuple[Type, bool, bool]] = {}
     linear_types: set[str] = set()
     for td in program.types:
@@ -72,6 +72,11 @@ def resolve_types(program: Program) -> tuple[dict[str, Type], set[str]]:
                 ret=res(t.ret),
             )
         if isinstance(t, RefinedType):
+            if warnings is not None:
+                warnings.append(
+                    f"Stage 2 refinement predicate '| {t.predicate}' parsed on '{t.var}' "
+                    f"(Z3 solver not linked in v0.1; checked structurally)."
+                )
             return RefinedType(t.var, res(t.base), t.predicate)
         return t
 
@@ -103,12 +108,12 @@ def compile_source(
     except (LexError, ParseError) as exc:
         raise CompileError(str(exc)) from exc
 
-    resolved_types, linear_types = resolve_types(program)
     warnings: list[str] = []
+    resolved_types, linear_types = resolve_types(program, warnings=warnings)
 
     def res_type(t: Type) -> Type:
         if isinstance(t, NamedType) and t.name in resolved_types:
-            return resolved_types[t.name]
+            return res_type(resolved_types[t.name])
         if isinstance(t, PairType):
             return PairType(res_type(t.left), res_type(t.right))
         if isinstance(t, RecordType):
@@ -124,10 +129,6 @@ def compile_source(
                 ret=res_type(t.ret),
             )
         if isinstance(t, RefinedType):
-            warnings.append(
-                f"Stage 2 refinement predicate '| {t.predicate}' parsed on '{t.var}' "
-                f"(Z3 solver not linked in v0.1; checked structurally)."
-            )
             return res_type(t.base)
         return t
 

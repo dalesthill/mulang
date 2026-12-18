@@ -48,7 +48,7 @@ class Solver:
         self,
         env_functions: list[FnEntry],
         linear_types: set[str],
-        max_depth: int = 7,
+        max_depth: int = 8,
         max_proofs: int = 2,
     ):
         self.env_functions = env_functions
@@ -263,15 +263,19 @@ class Solver:
         # 8. Function application (externs, synths, and callable params in scope!)
         # If steps 1-7 already found a direct structural proof without needing calls,
         # prefer it over redundant detours through helper functions like `id`.
-        if not solutions and not enough():
-            callables: list[tuple[str, ArrowType]] = [
-                (fn.name, fn.signature) for fn in self.env_functions
-            ]
+        if not any(len(rem) == 0 for _, rem in solutions) and not enough():
+            # Prefer local callable parameters first, then extern/env functions.
+            callables: list[tuple[str, ArrowType]] = []
             for b in unrestricted:
                 if isinstance(b.type, ArrowType) and isinstance(b.term, VarTerm):
                     callables.append((b.term.name, b.type))
+            for fn in self.env_functions:
+                callables.append((fn.name, fn.signature))
 
             for fn_name, fn_sig in callables:
+                # Stop before consulting global env functions if local params already proved it
+                if solutions and any(fn.name == fn_name for fn in self.env_functions):
+                    break
                 # Only try functions that can help produce our goal OR advance a linear token / union
                 can_help_goal = self._ret_mentions_goal(fn_sig.ret, goal)
                 uses_linear_param = any(p.linear or self._is_linear(p.type) for p in fn_sig.params)
