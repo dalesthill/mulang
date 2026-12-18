@@ -7,7 +7,8 @@ type OrderId    = distinct String
 type Reason     = distinct String
 
 type Cart      = { customer: CustomerId, total: Amount }
-type SentProof = { customer: CustomerId, order: OrderId }
+// Marking SentProof `distinct` prevents synthesizing a fake proof on Declined!
+type SentProof = distinct { customer: CustomerId, order: OrderId }
 
 // Linear capability tokens enforce strict side-effect ordering:
 // charge MUST run before sendEmail, and ChargePermit can only be spent once.

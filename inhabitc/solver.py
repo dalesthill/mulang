@@ -225,7 +225,13 @@ class Solver:
             prove_fields(0, [], linear)
 
         # 6. Union introduction: construct a matching variant
-        if isinstance(goal, UnionType):
+        # (Skip if linear tokens remain and a union-returning extern can consume them first)
+        has_linear_union_fn = any(
+            isinstance(fn.signature.ret, UnionType)
+            and any(p.linear or self._is_linear(p.type) for p in fn.signature.params)
+            for fn in self.env_functions
+        )
+        if isinstance(goal, UnionType) and not (linear and has_linear_union_fn):
             for variant in goal.variants:
                 if variant.payload is None:
                     # Direct tag match only if an identical unit/tag binding exists
