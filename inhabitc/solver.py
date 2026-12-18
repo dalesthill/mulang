@@ -197,7 +197,7 @@ class Solver:
             add(UnitTerm(), linear)
 
         # 4. Pair introduction: prove left, then prove right with remaining linear tokens
-        if isinstance(goal, PairType):
+        if isinstance(goal, PairType) and not any(len(rem) == len(linear) for _, rem in solutions):
             for lt, lin1 in self._prove(goal.left, unrestricted, linear, used_calls, depth + 1):
                 for rt, lin2 in self._prove(goal.right, unrestricted, lin1, used_calls, depth + 1):
                     add(PairTerm(lt, rt), lin2)
@@ -205,7 +205,7 @@ class Solver:
                         return solutions
 
         # 5. Record introduction: prove each field threading remaining linear tokens
-        if isinstance(goal, RecordType):
+        if isinstance(goal, RecordType) and not any(len(rem) == len(linear) for _, rem in solutions):
             def prove_fields(
                 idx: int,
                 acc: list[tuple[str, Term]],
