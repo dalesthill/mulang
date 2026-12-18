@@ -14,10 +14,10 @@ class TestInhabitCompiler(unittest.TestCase):
         exec(res.code, ns)
 
         self.assertEqual(ns["id"](42), 42)
-        self.assertEqual(ns["swap"]((1, "a")), ("a", 1))
-        self.assertEqual(ns["curry"](lambda p: p[0] + p[1])(3)(4), 7)
-        self.assertEqual(ns["uncurry"](lambda a: lambda b: a * b)((3, 5)), 15)
-        self.assertEqual(ns["fmap"](lambda x: x.upper())(("hi", 99)), ("HI", 99))
+        self.assertEqual(ns["swap"](1, "a"), ("a", 1))
+        self.assertEqual(ns["curry"](lambda a, b: a + b)(3)(4), 7)
+        self.assertEqual(ns["uncurry"](lambda a: lambda b: a * b)(3, 5), 15)
+        self.assertEqual(ns["fmap"](lambda x: x.upper())("hi", 99), ("HI", 99))
 
     def test_checkout_linear_ordering_and_exec(self):
         res = compile_file(EXAMPLES_DIR / "checkout.inh", target="py")

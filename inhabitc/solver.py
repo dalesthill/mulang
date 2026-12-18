@@ -274,7 +274,7 @@ class Solver:
 
             for fn_name, fn_sig in callables:
                 # Stop before consulting global env functions if local params already proved it
-                if solutions and any(fn.name == fn_name for fn in self.env_functions):
+                if any(len(rem) == 0 for _, rem in solutions) and any(fn.name == fn_name for fn in self.env_functions):
                     break
                 # Only try functions that can help produce our goal OR advance a linear token / union
                 can_help_goal = self._ret_mentions_goal(fn_sig.ret, goal)
