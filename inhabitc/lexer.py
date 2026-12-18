@@ -82,6 +82,30 @@ def tokenize(source: str) -> list[Token]:
             col += 1
             continue
 
+        # Multi-char operators (used in refinement predicates)
+        if i + 1 < n and source[i:i + 2] in (">=", "<=", "==", "!=", "&&", "||"):
+            tokens.append(Token("OP", source[i:i + 2], line, col))
+            i += 2
+            col += 2
+            continue
+
+        # Single-char operators (used in refinement predicates)
+        if ch in "><+-*/%&!":
+            tokens.append(Token("OP", ch, line, col))
+            i += 1
+            col += 1
+            continue
+
+        # Numbers (used in refinement predicates)
+        if ch.isdigit():
+            start = i
+            start_col = col
+            while i < n and (source[i].isdigit() or source[i] == "."):
+                i += 1
+                col += 1
+            tokens.append(Token("NUMBER", source[start:i], line, start_col))
+            continue
+
         # Identifiers / keywords
         if ch.isalpha() or ch == "_":
             start = i

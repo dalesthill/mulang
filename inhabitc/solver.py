@@ -261,7 +261,9 @@ class Solver:
                     return solutions
 
         # 8. Function application (externs, synths, and callable params in scope!)
-        if not enough():
+        # If steps 1-7 already found a direct structural proof without needing calls,
+        # prefer it over redundant detours through helper functions like `id`.
+        if not solutions and not enough():
             callables: list[tuple[str, ArrowType]] = [
                 (fn.name, fn.signature) for fn in self.env_functions
             ]
@@ -312,23 +314,16 @@ class Solver:
                                 return solutions
                         continue
 
-                    # If the call produces a linear token or a record/value we don't have yet,
-                    # bind it and continue proving `goal` (forward step!)
-                    tmp_name = self._fresh("val")
+                    # Forward-bind calls that produce linear tokens (state transitions).
+                    # Non-linear helpers (e.g. mintOrder()) are pulled in directly at use sites
+                    # so they never run speculatively on error branches.
                     if self._is_linear(fn_sig.ret):
+                        tmp_name = self._fresh("val")
                         ext_lin = lin_after + (Binding(VarTerm(tmp_name), fn_sig.ret, is_linear=True),)
-                        ext_unres = unrestricted
-                    else:
-                        ext_lin = lin_after
-                        ext_unres = tuple(
-                            self._expand_unrestricted(
-                                list(unrestricted) + [Binding(VarTerm(tmp_name), fn_sig.ret)]
-                            )
-                        )
-                    for body, rem in self._prove(goal, ext_unres, ext_lin, next_used, depth + 1):
-                        add(LetTerm(tmp_name, call_term, body), rem)
-                        if enough():
-                            return solutions
+                        for body, rem in self._prove(goal, unrestricted, ext_lin, next_used, depth + 1):
+                            add(LetTerm(tmp_name, call_term, body), rem)
+                            if enough():
+                                return solutions
 
         return solutions
 
