@@ -1,0 +1,24 @@
+// Checkout pipeline using distinct nominal types + linear capability tokens.
+// Notice there are ZERO function bodies — the compiler synthesizes everything.
+
+type CustomerId = distinct String
+type Amount     = distinct Int
+type OrderId    = distinct String
+type Reason     = distinct String
+
+type Cart      = { customer: CustomerId, total: Amount }
+type SentProof = { customer: CustomerId, order: OrderId }
+
+// Linear capability tokens enforce strict side-effect ordering:
+// charge MUST run before sendEmail, and ChargePermit can only be spent once.
+linear type ChargePermit
+linear type ReceiptToken
+
+type ChargeResult = | Ok(ReceiptToken) | Declined(Reason)
+type Outcome      = | Ok(SentProof) | Declined(Reason)
+
+extern charge    : (Cart, once ChargePermit) -> ChargeResult
+extern mintOrder : () -> OrderId
+extern sendEmail : (CustomerId, OrderId, once ReceiptToken) -> SentProof
+
+synth checkout : (cart: Cart, once permit: ChargePermit) -> Outcome

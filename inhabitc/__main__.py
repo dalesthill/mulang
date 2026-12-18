@@ -1,0 +1,52 @@
+"""CLI entrypoint for inhabitc."""
+
+from __future__ import annotations
+import argparse
+import sys
+from pathlib import Path
+from .compiler import compile_file, CompileError
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="inhabitc",
+        description="Compile Inhabit (.inh) type-only programs into TypeScript, JavaScript, or Python.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    comp = sub.add_parser("compile", help="Synthesize and emit code from an .inh file.")
+    comp.add_argument("input", help="Path to .inh source file")
+    comp.add_argument("--target", "-t", choices=["ts", "js", "py"], default="ts")
+    comp.add_argument("--out", "-o", help="Output file path (prints to stdout if omitted)")
+    comp.add_argument("--allow-first", action="store_true", help="Pick the first valid proof if ambiguous")
+    comp.add_argument("--max-depth", type=int, default=5, help="Maximum proof search depth")
+
+    args = parser.parse_args(argv)
+
+    try:
+        result = compile_file(
+            args.input,
+            target=args.target,
+            allow_first=args.allow_first,
+            max_depth=args.max_depth,
+        )
+    except CompileError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+    for w in result.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(result.code, encoding="utf-8")
+        print(f"Compiled {args.input} -> {out_path} ({args.target})")
+    else:
+        print(result.code, end="")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

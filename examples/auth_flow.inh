@@ -1,0 +1,18 @@
+// Linear authentication state machine:
+// Credentials -> UnverifiedToken -> VerifiedSession
+
+type Credentials     = distinct String
+type UserId          = distinct String
+type AuthError       = distinct String
+
+linear type LoginAttempt
+linear type UnverifiedToken
+linear type VerifiedSession
+
+type VerifyResult = | Verified(VerifiedSession) | Rejected(AuthError)
+type LoginResult  = | Verified(VerifiedSession) | Rejected(AuthError)
+
+extern issueToken   : (Credentials, once LoginAttempt) -> UnverifiedToken
+extern verifyToken  : (once UnverifiedToken) -> VerifyResult
+
+synth login : (creds: Credentials, once attempt: LoginAttempt) -> LoginResult

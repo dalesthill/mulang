@@ -1,0 +1,6 @@
+// Pure Curry-Howard combinators — zero runtime dependencies, unique proofs.
+synth id      : A -> A
+synth swap    : (A, B) -> (B, A)
+synth curry   : ((A, B) -> C) -> (A -> B -> C)
+synth uncurry : (A -> B -> C) -> ((A, B) -> C)
+synth fmap    : (A -> B) -> (A, C) -> (B, C)
