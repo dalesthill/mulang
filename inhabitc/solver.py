@@ -226,9 +226,10 @@ class Solver:
 
         # 6. Union introduction: construct a matching variant
         # (Skip if linear tokens remain and a union-returning extern can consume them first)
+        cur_lin_keys = {b.type.key() for b in linear}
         has_linear_union_fn = any(
             isinstance(fn.signature.ret, UnionType)
-            and any(p.linear or self._is_linear(p.type) for p in fn.signature.params)
+            and any((p.linear or self._is_linear(p.type)) and p.type.key() in cur_lin_keys for p in fn.signature.params)
             for fn in self.env_functions
         )
         if isinstance(goal, UnionType) and not (linear and has_linear_union_fn):
