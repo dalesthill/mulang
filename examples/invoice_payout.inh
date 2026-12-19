@@ -1,0 +1,45 @@
+// B2B Invoice Approval & Payout Engine
+// Enforces separation of duties, strict step ordering, and single-payout
+// idempotency using nominal types + linear capability tokens.
+
+import std.{ Cents, Email, Uuid, NonEmpty }
+
+type TenantId   = distinct Uuid
+type InvoiceId  = distinct Uuid
+type ApproverId = distinct Uuid
+type LedgerRef  = distinct String
+type Reason     = distinct String
+
+type LineItem = { sku: String, unitPrice: Cents, qty: Int }
+type Invoice  = {
+  id: InvoiceId,
+  tenant: TenantId,
+  items: NonEmpty<LineItem>,
+  total: Cents,
+  vendorEmail: Email,
+}
+
+// Linear capability tokens enforce exact execution order and prevent double-payment
+linear type InvoiceSubmission
+linear type ComplianceTicket
+linear type ApprovalSeal
+linear type FundsReserved
+linear type PayoutReceipt
+
+type ComplianceResult = | Cleared(ComplianceTicket) | Blocked(Reason)
+type ApprovalResult   = | Approved(ApprovalSeal)    | Blocked(Reason)
+type ReserveResult    = | Reserved(FundsReserved)   | Blocked(Reason)
+
+type PayoutOutcome = | Paid(LedgerRef) | Blocked(Reason)
+
+extern checkSanctions : (Invoice, once InvoiceSubmission) -> ComplianceResult
+extern requestSignOff : (Invoice, ApproverId, once ComplianceTicket) -> ApprovalResult
+extern holdFunds      : (TenantId, Cents, once ApprovalSeal) -> ReserveResult
+extern disburse       : (InvoiceId, Cents, once FundsReserved) -> PayoutReceipt
+extern recordLedger   : (InvoiceId, Cents, once PayoutReceipt) -> LedgerRef
+
+synth processInvoice : (
+  inv: Invoice,
+  approver: ApproverId,
+  once submission: InvoiceSubmission,
+) -> PayoutOutcome

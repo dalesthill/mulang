@@ -186,6 +186,9 @@ class Parser:
                 return None
             if self.peek().kind == "COMMA":
                 self.advance()
+                if self.peek().kind == "RPAREN":
+                    self.advance()
+                    return params
                 continue
             if self.peek().kind == "RPAREN":
                 self.advance()

@@ -170,3 +170,88 @@ class TestStdLibIntrinsics(unittest.TestCase):
         with self.assertRaises(CompileError) as ctx:
             compile_source(src)
         self.assertIn("Unknown standard type 'DoesNotExist'", str(ctx.exception))
+
+
+class TestBusinessWorkflows(unittest.TestCase):
+    def test_invoice_payout_workflow_and_ordering(self):
+        res = compile_file(EXAMPLES_DIR / "invoice_payout.inh", target="py", max_depth=16)
+        ns = {}
+        exec(res.code, ns)
+
+        def run_case(sanctions="ok", approval="ok", reserve="ok"):
+            events = []
+
+            def check_sanctions(inv, submission):
+                events.append("checkSanctions")
+                if sanctions != "ok":
+                    return {"tag": "Blocked", "value": sanctions}
+                return {"tag": "Cleared", "value": "ticket_1"}
+
+            def request_sign_off(inv, approver, ticket):
+                events.append("requestSignOff")
+                if approval != "ok":
+                    return {"tag": "Blocked", "value": approval}
+                return {"tag": "Approved", "value": "seal_1"}
+
+            def hold_funds(tenant, total, seal):
+                events.append("holdFunds")
+                if reserve != "ok":
+                    return {"tag": "Blocked", "value": reserve}
+                return {"tag": "Reserved", "value": "funds_1"}
+
+            def disburse(inv_id, total, funds):
+                events.append("disburse")
+                return "receipt_1"
+
+            def record_ledger(inv_id, total, receipt):
+                events.append("recordLedger")
+                return "LEDGER-9001"
+
+            mod = ns["create_module"]({
+                "checkSanctions": check_sanctions,
+                "requestSignOff": request_sign_off,
+                "holdFunds": hold_funds,
+                "disburse": disburse,
+                "recordLedger": record_ledger,
+            })
+            inv = {
+                "id": "inv-1",
+                "tenant": "ten-1",
+                "items": [{"sku": "A1", "unitPrice": 5000, "qty": 2}],
+                "total": 10000,
+                "vendorEmail": "ap@vendor.example",
+            }
+            out = mod["processInvoice"](inv, "mgr-7", "sub-1")
+            return out, events
+
+        # Happy path: all 5 steps execute in exact required order
+        out, events = run_case()
+        self.assertEqual(out, {"tag": "Paid", "value": "LEDGER-9001"})
+        self.assertEqual(
+            events,
+            ["checkSanctions", "requestSignOff", "holdFunds", "disburse", "recordLedger"],
+        )
+
+        # Blocked at sanctions: never asks for sign-off, reserves funds, or disburses
+        out, events = run_case(sanctions="OFAC hit")
+        self.assertEqual(out, {"tag": "Blocked", "value": "OFAC hit"})
+        self.assertEqual(events, ["checkSanctions"])
+
+        # Blocked at approval: never reserves funds or disburses
+        out, events = run_case(approval="missing PO")
+        self.assertEqual(out, {"tag": "Blocked", "value": "missing PO"})
+        self.assertEqual(events, ["checkSanctions", "requestSignOff"])
+
+        # Blocked at funds hold: never disburses
+        out, events = run_case(reserve="insufficient funds")
+        self.assertEqual(out, {"tag": "Blocked", "value": "insufficient funds"})
+        self.assertEqual(events, ["checkSanctions", "requestSignOff", "holdFunds"])
+
+    def test_invoice_payout_emits_clean_typescript(self):
+        res = compile_file(EXAMPLES_DIR / "invoice_payout.inh", target="ts", max_depth=16)
+        self.assertIn("function processInvoice(", res.code)
+        self.assertIn("checkSanctions(", res.code)
+        self.assertIn("requestSignOff(", res.code)
+        self.assertIn("holdFunds(", res.code)
+        self.assertIn("disburse(", res.code)
+        self.assertIn("recordLedger(", res.code)

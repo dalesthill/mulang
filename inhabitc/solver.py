@@ -285,11 +285,25 @@ class Solver:
                     break
                 # Only try functions that can help produce our goal OR advance a linear token / union
                 can_help_goal = self._ret_mentions_goal(fn_sig.ret, goal)
-                uses_linear_param = any(p.linear or self._is_linear(p.type) for p in fn_sig.params)
+                req_lin_keys = [p.type.key() for p in fn_sig.params if p.linear or self._is_linear(p.type)]
+                uses_linear_param = len(req_lin_keys) > 0
                 if not can_help_goal and not uses_linear_param:
                     continue
                 if not uses_linear_param and not self._exact_ret_match(fn_sig.ret, goal):
                     continue
+                if uses_linear_param:
+                    avail_keys = [b.type.key() for b in linear]
+                    # Quick multiset availability check before recursing into _prove_args
+                    temp = list(avail_keys)
+                    missing = False
+                    for rk in req_lin_keys:
+                        if rk in temp:
+                            temp.remove(rk)
+                        else:
+                            missing = True
+                            break
+                    if missing:
+                        continue
 
                 # Synthesize all arguments threading linear tokens
                 arg_sets = self._prove_args(fn_sig.params, unrestricted, linear, used_calls, depth + 1)
