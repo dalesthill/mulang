@@ -201,6 +201,8 @@ class Parser:
 
         first = self.parse_atom()
         if not has_leading_pipe and self.peek().kind != "PIPE":
+            if isinstance(first, _VariantAtom):
+                return NamedType(first.tag)
             return first
 
         variants = [self._to_variant(first)]

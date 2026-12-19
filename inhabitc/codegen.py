@@ -104,35 +104,22 @@ def _emit_js_stmt(term: Term, indent: int = 2) -> str:
         if term.kind == "binary_search":
             arr = _emit_js_expr(term.args[0])
             target = _emit_js_expr(term.args[1])
-            return (
-                f"{pad}let lo = 0;
-"
-                f"{pad}let hi = {arr}.length - 1;
-"
-                f"{pad}while (lo <= hi) {{
-"
-                f"{pad}  const mid = lo + Math.floor((hi - lo) / 2);
-"
-                f"{pad}  if ({arr}[mid] === {target}) {{
-"
-                f'{pad}    return {{ tag: "Found", value: mid }};
-'
-                f"{pad}  }}
-"
-                f"{pad}  if ({arr}[mid] < {target}) {{
-"
-                f"{pad}    lo = mid + 1;
-"
-                f"{pad}  }} else {{
-"
-                f"{pad}    hi = mid - 1;
-"
-                f"{pad}  }}
-"
-                f"{pad}}}
-"
-                f'{pad}return {{ tag: "NotFound" }};'
-            )
+            return "\n".join([
+                f"{pad}let lo = 0;",
+                f"{pad}let hi = {arr}.length - 1;",
+                f"{pad}while (lo <= hi) {{",
+                f"{pad}  const mid = lo + Math.floor((hi - lo) / 2);",
+                f"{pad}  if ({arr}[mid] === {target}) {{",
+                f'{pad}    return {{ tag: "Found", value: mid }};',
+                f"{pad}  }}",
+                f"{pad}  if ({arr}[mid] < {target}) {{",
+                f"{pad}    lo = mid + 1;",
+                f"{pad}  }} else {{",
+                f"{pad}    hi = mid - 1;",
+                f"{pad}  }}",
+                f"{pad}}}",
+                f'{pad}return {{ tag: "NotFound" }};',
+            ])
         if term.kind == "nonempty_head":
             arr = _emit_js_expr(term.args[0])
             return f"{pad}return {arr}[0];"
@@ -279,29 +266,19 @@ def _emit_py_stmt(term: Term, indent: int = 4) -> str:
         if term.kind == "binary_search":
             arr = _emit_py_expr(term.args[0])
             target = _emit_py_expr(term.args[1])
-            return (
-                f"{pad}lo = 0
-"
-                f"{pad}hi = len({arr}) - 1
-"
-                f"{pad}while lo <= hi:
-"
-                f"{pad}    mid = lo + (hi - lo) // 2
-"
-                f"{pad}    if {arr}[mid] == {target}:
-"
-                f'{pad}        return {{"tag": "Found", "value": mid}}
-'
-                f"{pad}    if {arr}[mid] < {target}:
-"
-                f"{pad}        lo = mid + 1
-"
-                f"{pad}    else:
-"
-                f"{pad}        hi = mid - 1
-"
-                f'{pad}return {{"tag": "NotFound"}}'
-            )
+            return "\n".join([
+                f"{pad}lo = 0",
+                f"{pad}hi = len({arr}) - 1",
+                f"{pad}while lo <= hi:",
+                f"{pad}    mid = lo + (hi - lo) // 2",
+                f"{pad}    if {arr}[mid] == {target}:",
+                f'{pad}        return {{"tag": "Found", "value": mid}}',
+                f"{pad}    if {arr}[mid] < {target}:",
+                f"{pad}        lo = mid + 1",
+                f"{pad}    else:",
+                f"{pad}        hi = mid - 1",
+                f'{pad}return {{"tag": "NotFound"}}',
+            ])
         if term.kind == "nonempty_head":
             arr = _emit_py_expr(term.args[0])
             return f"{pad}return {arr}[0]"
