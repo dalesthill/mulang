@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 from .ast_nodes import (
-    Program, Type, UnitType, PrimType, NamedType, PairType, RecordType,
+    Program, Type, UnitType, PrimType, NamedType, GenericType, PairType, RecordType,
     UnionType, ArrowType, DistinctType, LinearType, RefinedType,
     Term, VarTerm, UnitTerm, FieldTerm, FstTerm, SndTerm,
     PairTerm, RecordTerm, VariantTerm, CallTerm, LambdaTerm,
-    LetTerm, MatchTerm,
+    LetTerm, MatchTerm, IntrinsicTerm,
 )
 
 
@@ -20,6 +20,16 @@ def _ts_type(t: Type) -> str:
     if isinstance(t, LinearType):
         return t.name
     if isinstance(t, NamedType):
+        return t.name
+    if isinstance(t, GenericType):
+        if t.name in ("Sorted", "NonEmpty", "Unique") and len(t.args) == 1:
+            return f"{_ts_type(t.args[0])}[]"
+        if t.name == "IndexIn":
+            return "number"
+        if t.name == "Absent":
+            return "undefined"
+        if t.name == "Option" and len(t.args) == 1:
+            return f"{_ts_type(t.args[0])} | null"
         return t.name
     if isinstance(t, RefinedType):
         return _ts_type(t.base)
@@ -90,6 +100,42 @@ def _emit_js_stmt(term: Term, indent: int = 2) -> str:
             lines.append(f"{pad}  }}")
         lines.append(f"{pad}}}")
         return "\n".join(lines)
+    if isinstance(term, IntrinsicTerm):
+        if term.kind == "binary_search":
+            arr = _emit_js_expr(term.args[0])
+            target = _emit_js_expr(term.args[1])
+            return (
+                f"{pad}let lo = 0;
+"
+                f"{pad}let hi = {arr}.length - 1;
+"
+                f"{pad}while (lo <= hi) {{
+"
+                f"{pad}  const mid = lo + Math.floor((hi - lo) / 2);
+"
+                f"{pad}  if ({arr}[mid] === {target}) {{
+"
+                f'{pad}    return {{ tag: "Found", value: mid }};
+'
+                f"{pad}  }}
+"
+                f"{pad}  if ({arr}[mid] < {target}) {{
+"
+                f"{pad}    lo = mid + 1;
+"
+                f"{pad}  }} else {{
+"
+                f"{pad}    hi = mid - 1;
+"
+                f"{pad}  }}
+"
+                f"{pad}}}
+"
+                f'{pad}return {{ tag: "NotFound" }};'
+            )
+        if term.kind == "nonempty_head":
+            arr = _emit_js_expr(term.args[0])
+            return f"{pad}return {arr}[0];"
     return f"{pad}return {_emit_js_expr(term)};"
 
 
@@ -229,6 +275,36 @@ def _emit_py_stmt(term: Term, indent: int = 4) -> str:
                 lines.append(f'{pad}    {br.var_name} = {scrut}["value"]')
             lines.append(_emit_py_stmt(br.body, indent + 4))
         return "\n".join(lines)
+    if isinstance(term, IntrinsicTerm):
+        if term.kind == "binary_search":
+            arr = _emit_py_expr(term.args[0])
+            target = _emit_py_expr(term.args[1])
+            return (
+                f"{pad}lo = 0
+"
+                f"{pad}hi = len({arr}) - 1
+"
+                f"{pad}while lo <= hi:
+"
+                f"{pad}    mid = lo + (hi - lo) // 2
+"
+                f"{pad}    if {arr}[mid] == {target}:
+"
+                f'{pad}        return {{"tag": "Found", "value": mid}}
+'
+                f"{pad}    if {arr}[mid] < {target}:
+"
+                f"{pad}        lo = mid + 1
+"
+                f"{pad}    else:
+"
+                f"{pad}        hi = mid - 1
+"
+                f'{pad}return {{"tag": "NotFound"}}'
+            )
+        if term.kind == "nonempty_head":
+            arr = _emit_py_expr(term.args[0])
+            return f"{pad}return {arr}[0]"
     return f"{pad}return {_emit_py_expr(term)}"
 
 

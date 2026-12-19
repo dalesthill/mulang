@@ -48,6 +48,21 @@ class NamedType(Type):
 
 
 @dataclass(frozen=True)
+class GenericType(Type):
+    """Parameterized type such as Sorted<Int> or IndexIn<arr, target>."""
+    name: str
+    args: tuple[Type, ...]
+
+    def key(self) -> str:
+        inner = ",".join(a.key() for a in self.args)
+        return f"gen:{self.name}<{inner}>"
+
+    def __str__(self) -> str:
+        inner = ", ".join(str(a) for a in self.args)
+        return f"{self.name}<{inner}>"
+
+
+@dataclass(frozen=True)
 class PairType(Type):
     left: Type
     right: Type
@@ -186,14 +201,23 @@ class ExternDecl:
 
 
 @dataclass
+class ImportDecl:
+    module: str
+    names: tuple[str, ...]
+    line: int = 0
+
+
+@dataclass
 class SynthDecl:
     name: str
     signature: ArrowType
+    cost_bound: Optional[Type] = None
     line: int = 0
 
 
 @dataclass
 class Program:
+    imports: list[ImportDecl] = field(default_factory=list)
     types: list[TypeDecl] = field(default_factory=list)
     externs: list[ExternDecl] = field(default_factory=list)
     synths: list[SynthDecl] = field(default_factory=list)
@@ -321,3 +345,13 @@ class MatchTerm(Term):
 
     def sig(self) -> str:
         return f"match({self.scrutinee.sig()})[" + ";".join(b.sig() for b in self.branches) + "]"
+
+
+@dataclass(frozen=True)
+class IntrinsicTerm(Term):
+    """Pre-verified lowering emitted by the standard type library."""
+    kind: str
+    args: tuple[Term, ...]
+
+    def sig(self) -> str:
+        return f"intrinsic({self.kind}," + ",".join(a.sig() for a in self.args) + ")"

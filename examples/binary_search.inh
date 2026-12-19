@@ -1,0 +1,11 @@
+// Integer binary search using the Inhabit standard type library (`std`).
+// Pre-verified lowering rule guarantees O(log n) steps and exact Found/NotFound proof.
+
+import std.{ Sorted, IndexIn, Absent, LogN }
+
+type SearchHit(arr: Sorted<Int>, target: Int) =
+  | Found(IndexIn<arr, target>)
+  | NotFound(Absent<arr, target>)
+
+synth binarySearch : (arr: Sorted<Int>, target: Int) -> SearchHit(arr, target)
+  within LogN(arr)

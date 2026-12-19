@@ -26,6 +26,8 @@ KEYWORDS = {
     "extern": "EXTERN",
     "synth": "SYNTH",
     "once": "ONCE",
+    "import": "IMPORT",
+    "within": "WITHIN",
 }
 
 SINGLE_CHARS = {
@@ -38,6 +40,7 @@ SINGLE_CHARS = {
     "{": "LBRACE",
     "}": "RBRACE",
     ";": "SEMI",
+    ".": "DOT",
 }
 
 

@@ -128,3 +128,45 @@ class TestInhabitCompiler(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestStdLibIntrinsics(unittest.TestCase):
+    def test_binary_search_compiles_and_executes_in_python(self):
+        res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="py")
+        ns = {}
+        exec(res.code, ns)
+        bs = ns["binarySearch"]
+
+        arr = [2, 5, 8, 12, 16, 23, 38, 56, 72, 91]
+        self.assertEqual(bs(arr, 2), {"tag": "Found", "value": 0})
+        self.assertEqual(bs(arr, 23), {"tag": "Found", "value": 5})
+        self.assertEqual(bs(arr, 91), {"tag": "Found", "value": 9})
+        self.assertEqual(bs(arr, 17), {"tag": "NotFound"})
+        self.assertEqual(bs([], 5), {"tag": "NotFound"})
+
+    def test_binary_search_emits_clean_ts_and_js(self):
+        ts_res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="ts")
+        self.assertIn("export function binarySearch(arr: number[], target: number)", ts_res.code)
+        self.assertIn("Math.floor((hi - lo) / 2)", ts_res.code)
+
+        js_res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="js")
+        self.assertIn("export function binarySearch(arr, target)", js_res.code)
+
+    def test_nonempty_head_intrinsic(self):
+        src = """
+        import std.{ NonEmpty }
+        synth first : (items: NonEmpty<Int>) -> Int
+        """
+        res = compile_source(src, target="py")
+        ns = {}
+        exec(res.code, ns)
+        self.assertEqual(ns["first"]([10, 20, 30]), 10)
+
+    def test_rejects_unknown_std_import(self):
+        src = """
+        import std.{ DoesNotExist }
+        synth id : A -> A
+        """
+        with self.assertRaises(CompileError) as ctx:
+            compile_source(src)
+        self.assertIn("Unknown standard type 'DoesNotExist'", str(ctx.exception))

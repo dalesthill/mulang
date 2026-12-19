@@ -3,9 +3,9 @@
 from __future__ import annotations
 from .lexer import Token, tokenize
 from .ast_nodes import (
-    Type, UnitType, PrimType, NamedType, PairType, RecordType,
+    Type, UnitType, PrimType, NamedType, GenericType, PairType, RecordType,
     UnionVariant, UnionType, Param, ArrowType, RefinedType,
-    TypeDecl, ExternDecl, SynthDecl, Program,
+    ImportDecl, TypeDecl, ExternDecl, SynthDecl, Program,
 )
 
 PRIMITIVES = {"Int", "String", "Bool", "Float"}
@@ -45,7 +45,9 @@ class Parser:
         prog = Program()
         while self.peek().kind != "EOF":
             tok = self.peek()
-            if tok.kind == "LINEAR":
+            if tok.kind == "IMPORT":
+                prog.imports.append(self.parse_import_decl())
+            elif tok.kind == "LINEAR":
                 self.advance()
                 self.expect("TYPE", "Expected 'type' after 'linear'")
                 name = self.expect("IDENT", "Expected linear type name")
@@ -70,6 +72,12 @@ class Parser:
     def parse_type_decl(self) -> TypeDecl:
         kw = self.expect("TYPE")
         name = self.expect("IDENT", "Expected type name")
+        # Optional dependent type parameter list: `type Foo(a: T, b: U) = ...`
+        if self.peek().kind == "LPAREN":
+            self.advance()
+            while self.peek().kind not in ("RPAREN", "EOF"):
+                self.advance()
+            self.expect("RPAREN", "Expected ')' to close type parameters")
         self.expect("EQ", "Expected '=' in type declaration")
         if self.peek().kind == "DISTINCT":
             self.advance()
@@ -85,12 +93,33 @@ class Parser:
         sig = self.parse_signature()
         return ExternDecl(name=name.value, signature=sig, line=kw.line)
 
+    def parse_import_decl(self) -> ImportDecl:
+        kw = self.expect("IMPORT")
+        mod = self.expect("IDENT", "Expected module name after 'import'").value
+        self.expect("DOT", "Expected '.' after module name in import")
+        self.expect("LBRACE", "Expected '{' in import list")
+        names: list[str] = []
+        while self.peek().kind != "RBRACE":
+            names.append(self.expect("IDENT", "Expected imported symbol name").value)
+            if self.peek().kind == "COMMA":
+                self.advance()
+            else:
+                break
+        self.expect("RBRACE", "Expected '}' to close import list")
+        return ImportDecl(module=mod, names=tuple(names), line=kw.line)
+
     def parse_synth_decl(self) -> SynthDecl:
         kw = self.expect("SYNTH")
         name = self.expect("IDENT", "Expected synth function name")
         self.expect("COLON", "Expected ':' after synth name")
         sig = self.parse_signature()
-        return SynthDecl(name=name.value, signature=sig, line=kw.line)
+        cost_bound = None
+        if self.peek().kind == "WITHIN":
+            self.advance()
+            cost_bound = self.parse_atom()
+            if isinstance(cost_bound, _VariantAtom):
+                cost_bound = GenericType(cost_bound.tag, (cost_bound.payload,))
+        return SynthDecl(name=name.value, signature=sig, cost_bound=cost_bound, line=kw.line)
 
     def parse_signature(self) -> ArrowType:
         t = self.parse_type()
@@ -185,7 +214,7 @@ class Parser:
         # When written as `Tag(Payload)`, parse_atom records it specially
         if isinstance(t, _VariantAtom):
             return UnionVariant(tag=t.tag, payload=t.payload)
-        if isinstance(t, (NamedType, PrimType)):
+        if isinstance(t, (NamedType, PrimType, GenericType)):
             return UnionVariant(tag=t.name, payload=None)
         raise ParseError(f"Union variant must be a tag or Tag(Type), got {t}", self.peek())
 
@@ -215,15 +244,34 @@ class Parser:
         if tok.kind == "LBRACE":
             return self.parse_record_or_refinement()
 
-        # Identifier (primitive, named type, or Tag(Payload))
+        # Identifier (primitive, named type, Generic<...>, or Tag(Payload))
         if tok.kind == "IDENT":
             ident = self.advance().value
+            # Generic type application: Sorted<Int>, IndexIn<arr, target>
+            if self.peek().kind == "OP" and self.peek().value == "<":
+                self.advance()
+                gargs: list[Type] = []
+                while True:
+                    gargs.append(self.parse_type())
+                    if self.peek().kind == "COMMA":
+                        self.advance()
+                        continue
+                    break
+                close = self.peek()
+                if close.kind != "OP" or close.value != ">":
+                    raise ParseError(f"Expected '>' to close generic type {ident}", close)
+                self.advance()
+                return GenericType(name=ident, args=tuple(gargs))
             if self.peek().kind == "LPAREN":
                 self.advance()
                 if self.peek().kind == "RPAREN":
                     self.advance()
                     return _VariantAtom(tag=ident, payload=UnitType())
                 payload = self.parse_type()
+                while self.peek().kind == "COMMA":
+                    self.advance()
+                    nxt = self.parse_type()
+                    payload = PairType(left=payload, right=nxt)
                 self.expect("RPAREN", "Expected ')' after union variant payload")
                 return _VariantAtom(tag=ident, payload=payload)
             if ident in PRIMITIVES:

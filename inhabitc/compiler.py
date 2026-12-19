@@ -6,11 +6,12 @@ from pathlib import Path
 from .parser import parse, ParseError
 from .lexer import LexError
 from .ast_nodes import (
-    Program, Type, UnitType, PrimType, NamedType, PairType, RecordType,
+    Program, Type, UnitType, PrimType, NamedType, GenericType, PairType, RecordType,
     UnionVariant, UnionType, Param, ArrowType, DistinctType,
     LinearType, RefinedType, LambdaTerm,
 )
 from .solver import Solver, FnEntry, SynthesisError
+from .stdlib import STD_TYPES, match_intrinsic
 
 
 class CompileError(Exception):
@@ -57,6 +58,8 @@ def resolve_types(program: Program, warnings: list[str] | None = None) -> tuple[
             result = DistinctType(t.name, resolved_body) if is_distinct else resolved_body
             memo[t.name] = result
             return result
+        if isinstance(t, GenericType):
+            return GenericType(t.name, tuple(res(a) for a in t.args))
         if isinstance(t, PairType):
             return PairType(res(t.left), res(t.right))
         if isinstance(t, RecordType):
@@ -109,11 +112,21 @@ def compile_source(
         raise CompileError(str(exc)) from exc
 
     warnings: list[str] = []
+    imported_std: set[str] = set()
+    for imp in program.imports:
+        if imp.module != "std":
+            raise CompileError(f"Unknown module '{imp.module}' in import (only 'std' is built in).")
+        for sym in imp.names:
+            if sym not in STD_TYPES:
+                raise CompileError(f"Unknown standard type '{sym}' in std library.")
+            imported_std.add(sym)
     resolved_types, linear_types = resolve_types(program, warnings=warnings)
 
     def res_type(t: Type) -> Type:
         if isinstance(t, NamedType) and t.name in resolved_types:
             return res_type(resolved_types[t.name])
+        if isinstance(t, GenericType):
+            return GenericType(t.name, tuple(res_type(a) for a in t.args))
         if isinstance(t, PairType):
             return PairType(res_type(t.left), res_type(t.right))
         if isinstance(t, RecordType):
@@ -141,6 +154,12 @@ def compile_source(
     synthesized: dict[str, LambdaTerm] = {}
     for syn in program.synths:
         syn_sig = _resolve_arrow(syn.signature, res_type)
+        # Try pre-verified `std` intrinsic lowering before Stage 1 proof search
+        intrinsic = match_intrinsic(syn.name, syn_sig, syn.cost_bound, imported_std)
+        if intrinsic is not None:
+            synthesized[syn.name] = intrinsic
+            env_fns.append(FnEntry(syn.name, syn_sig))
+            continue
         solver = Solver(
             env_functions=env_fns,
             linear_types=linear_types,
