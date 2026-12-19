@@ -89,7 +89,7 @@ def match_intrinsic(
         tags = {v.tag: v.payload for v in sig.ret.variants}
         if "Found" in tags and "NotFound" in tags:
             found_ok = _unwrap_generic_name(tags["Found"]) == "IndexIn" if tags["Found"] else False
-            absent_ok = _unwrap_generic_name(tags["Absent"]) == "Absent" if tags["Absent"] else False
+            absent_ok = _unwrap_generic_name(tags["NotFound"]) == "Absent" if tags["NotFound"] else False
             if found_ok and absent_ok:
                 # If a cost bound is given, require LogN (or Linear)
                 if cost_bound is not None:
