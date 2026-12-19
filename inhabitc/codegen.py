@@ -282,6 +282,9 @@ def _emit_py_stmt(term: Term, indent: int = 4) -> str:
         if term.kind == "nonempty_head":
             arr = _emit_py_expr(term.args[0])
             return f"{pad}return {arr}[0]"
+    if isinstance(term, VariantTerm) and isinstance(term.payload, LetTerm):
+        lt = term.payload
+        return f"{pad}{lt.name} = {_emit_py_expr(lt.value)}\n{_emit_py_stmt(VariantTerm(term.tag, lt.body), indent)}"
     return f"{pad}return {_emit_py_expr(term)}"
 
 
