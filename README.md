@@ -65,3 +65,27 @@ The compiler guarantees that `charge` runs before `sendEmail`, `ChargePermit` ca
 
 - **Stage 2:** Wire refinement predicates (`{ n: Int | n >= 0 }`) into Z3 / SyGuS synthesis
 - **Stage 3:** Optional LLM-backed hole filling gated by the Stage 1/2 verifier
+
+## Run with Docker (no local Python required)
+
+Build the image once:
+
+```bash
+docker build -t inhabit .
+```
+
+Compile any local `.inh` file by mounting your current directory to `/work`:
+
+```bash
+# macOS / Linux
+docker run --rm -v "$PWD:/work" inhabit compile examples/checkout.inh --target ts --out checkout.ts
+
+# Windows PowerShell (Docker Desktop)
+docker run --rm -v "${PWD}:/work" inhabit compile examples/checkout.inh --target ts --out checkout.ts
+```
+
+Or run one of the bundled examples directly inside the image:
+
+```bash
+docker run --rm inhabit compile /opt/inhabit/examples/binary_search.inh --target ts
+```
