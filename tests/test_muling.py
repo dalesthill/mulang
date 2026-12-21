@@ -2,14 +2,14 @@
 
 import unittest
 from pathlib import Path
-from inhabitc import compile_source, compile_file, CompileError
+from mulingc import compile_source, compile_file, CompileError
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 
 
 class TestInhabitCompiler(unittest.TestCase):
     def test_combinators_compile_and_run_in_python(self):
-        res = compile_file(EXAMPLES_DIR / "combinators.inh", target="py")
+        res = compile_file(EXAMPLES_DIR / "combinators.mul", target="py")
         ns = {}
         exec(res.code, ns)
 
@@ -20,7 +20,7 @@ class TestInhabitCompiler(unittest.TestCase):
         self.assertEqual(ns["fmap"](lambda x: x.upper())("hi", 99), ("HI", 99))
 
     def test_checkout_linear_ordering_and_exec(self):
-        res = compile_file(EXAMPLES_DIR / "checkout.inh", target="py")
+        res = compile_file(EXAMPLES_DIR / "checkout.mul", target="py")
         ns = {}
         exec(res.code, ns)
 
@@ -61,12 +61,12 @@ class TestInhabitCompiler(unittest.TestCase):
         self.assertNotIn("sendEmail", [e[0] for e in events])
 
     def test_auth_flow_ts_and_js_emit(self):
-        ts_res = compile_file(EXAMPLES_DIR / "auth_flow.inh", target="ts")
+        ts_res = compile_file(EXAMPLES_DIR / "auth_flow.mul", target="ts")
         self.assertIn("export function createModule(externs: Externs)", ts_res.code)
         self.assertIn("function login(", ts_res.code)
         self.assertIn("verifyToken(", ts_res.code)
 
-        js_res = compile_file(EXAMPLES_DIR / "auth_flow.inh", target="js")
+        js_res = compile_file(EXAMPLES_DIR / "auth_flow.mul", target="js")
         self.assertIn("export function createModule(externs)", js_res.code)
 
     def test_rejects_unconsumed_linear_token(self):
@@ -132,7 +132,7 @@ if __name__ == "__main__":
 
 class TestStdLibIntrinsics(unittest.TestCase):
     def test_binary_search_compiles_and_executes_in_python(self):
-        res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="py")
+        res = compile_file(EXAMPLES_DIR / "binary_search.mul", target="py")
         ns = {}
         exec(res.code, ns)
         bs = ns["binarySearch"]
@@ -145,11 +145,11 @@ class TestStdLibIntrinsics(unittest.TestCase):
         self.assertEqual(bs([], 5), {"tag": "NotFound"})
 
     def test_binary_search_emits_clean_ts_and_js(self):
-        ts_res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="ts")
+        ts_res = compile_file(EXAMPLES_DIR / "binary_search.mul", target="ts")
         self.assertIn("export function binarySearch(arr: number[], target: number)", ts_res.code)
         self.assertIn("Math.floor((hi - lo) / 2)", ts_res.code)
 
-        js_res = compile_file(EXAMPLES_DIR / "binary_search.inh", target="js")
+        js_res = compile_file(EXAMPLES_DIR / "binary_search.mul", target="js")
         self.assertIn("export function binarySearch(arr, target)", js_res.code)
 
     def test_nonempty_head_intrinsic(self):
@@ -174,7 +174,7 @@ class TestStdLibIntrinsics(unittest.TestCase):
 
 class TestBusinessWorkflows(unittest.TestCase):
     def test_invoice_payout_workflow_and_ordering(self):
-        res = compile_file(EXAMPLES_DIR / "invoice_payout.inh", target="py", max_depth=16)
+        res = compile_file(EXAMPLES_DIR / "invoice_payout.mul", target="py", max_depth=16)
         ns = {}
         exec(res.code, ns)
 
@@ -248,10 +248,33 @@ class TestBusinessWorkflows(unittest.TestCase):
         self.assertEqual(events, ["checkSanctions", "requestSignOff", "holdFunds"])
 
     def test_invoice_payout_emits_clean_typescript(self):
-        res = compile_file(EXAMPLES_DIR / "invoice_payout.inh", target="ts", max_depth=16)
+        res = compile_file(EXAMPLES_DIR / "invoice_payout.mul", target="ts", max_depth=16)
         self.assertIn("function processInvoice(", res.code)
         self.assertIn("checkSanctions(", res.code)
         self.assertIn("requestSignOff(", res.code)
         self.assertIn("holdFunds(", res.code)
         self.assertIn("disburse(", res.code)
         self.assertIn("recordLedger(", res.code)
+
+
+class TestRustEmitter(unittest.TestCase):
+    def test_checkout_emits_rust_with_linear_move_types(self):
+        res = compile_file(EXAMPLES_DIR / "checkout.mul", target="rs")
+        self.assertIn("pub struct ChargePermit;", res.code)
+        self.assertNotIn("Clone, Copy", res.code)
+        self.assertIn("pub trait Externs", res.code)
+        self.assertIn("pub fn checkout<E: Externs>", res.code)
+        self.assertIn("externs.charge(", res.code)
+
+    def test_binary_search_emits_rust_slice_search(self):
+        res = compile_file(EXAMPLES_DIR / "binary_search.mul", target="rs")
+        self.assertIn("pub fn binary_search(arr: &[i64], target: i64) -> SearchHit", res.code)
+        self.assertIn("lo + (hi - lo) / 2", res.code)
+        self.assertIn("SearchHit::Found(mid)", res.code)
+        self.assertIn("SearchHit::NotFound(())", res.code)
+
+    def test_invoice_payout_emits_rust(self):
+        res = compile_file(EXAMPLES_DIR / "invoice_payout.mul", target="rs", max_depth=16)
+        self.assertIn("pub fn process_invoice<E: Externs>", res.code)
+        self.assertIn("externs.check_sanctions(", res.code)
+        self.assertIn("externs.record_ledger(", res.code)

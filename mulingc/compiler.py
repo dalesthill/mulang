@@ -102,7 +102,7 @@ def _resolve_arrow(sig: ArrowType, resolver) -> ArrowType:
 
 def compile_source(
     source: str,
-    target: str = "ts",
+    target: str = "rs",
     allow_first: bool = False,
     max_depth: int = 7,
 ) -> CompileResult:
@@ -174,16 +174,18 @@ def compile_source(
         # Make synthesized function available to downstream synths!
         env_fns.append(FnEntry(syn.name, syn_sig))
 
-    from .codegen import emit_typescript, emit_javascript, emit_python
+    from .codegen import emit_rust, emit_typescript, emit_javascript, emit_python
 
-    if target == "ts":
+    if target == "rs":
+        code = emit_rust(program, synthesized, resolved_types)
+    elif target == "ts":
         code = emit_typescript(program, synthesized, resolved_types)
     elif target == "js":
         code = emit_javascript(program, synthesized)
     elif target == "py":
         code = emit_python(program, synthesized)
     else:
-        raise CompileError(f"Unknown target '{target}'. Choose one of: ts, js, py.")
+        raise CompileError(f"Unknown target '{target}'. Choose one of: rs, ts, js, py.")
 
     return CompileResult(
         program=program,
@@ -196,7 +198,7 @@ def compile_source(
 
 def compile_file(
     path: str | Path,
-    target: str = "ts",
+    target: str = "rs",
     allow_first: bool = False,
     max_depth: int = 7,
 ) -> CompileResult:

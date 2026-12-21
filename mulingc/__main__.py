@@ -1,4 +1,4 @@
-"""CLI entrypoint for inhabitc."""
+"""CLI entrypoint for mulingc."""
 
 from __future__ import annotations
 import argparse
@@ -9,14 +9,14 @@ from .compiler import compile_file, CompileError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="inhabitc",
-        description="Compile Inhabit (.inh) type-only programs into TypeScript, JavaScript, or Python.",
+        prog="mulingc",
+        description="Compile Muling (.mul) type-only programs into Rust, TypeScript, JavaScript, or Python.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    comp = sub.add_parser("compile", help="Synthesize and emit code from an .inh file.")
-    comp.add_argument("input", help="Path to .inh source file")
-    comp.add_argument("--target", "-t", choices=["ts", "js", "py"], default="ts")
+    comp = sub.add_parser("compile", help="Synthesize and emit code from an .mul file.")
+    comp.add_argument("input", help="Path to .mul source file")
+    comp.add_argument("--target", "-t", choices=["rs", "ts", "js", "py"], default="rs")
     comp.add_argument("--out", "-o", help="Output file path (prints to stdout if omitted)")
     comp.add_argument("--allow-first", action="store_true", help="Pick the first valid proof if ambiguous")
     comp.add_argument("--max-depth", type=int, default=5, help="Maximum proof search depth")

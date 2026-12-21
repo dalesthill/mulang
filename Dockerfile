@@ -2,16 +2,16 @@ FROM python:3.11-alpine
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/opt/inhabit
+    PYTHONPATH=/opt/muling
 
-WORKDIR /opt/inhabit
+WORKDIR /opt/muling
 COPY pyproject.toml ./
-COPY inhabitc ./inhabitc
+COPY mulingc ./mulingc
 COPY examples ./examples
 
-RUN adduser -D -u 1000 inhabit && chown -R inhabit:inhabit /opt/inhabit
-USER inhabit
+RUN adduser -D -u 1000 muling && chown -R muling:muling /opt/muling
+USER muling
 
 WORKDIR /work
-ENTRYPOINT ["python3", "-m", "inhabitc"]
+ENTRYPOINT ["python3", "-m", "mulingc"]
 CMD ["--help"]
