@@ -840,7 +840,7 @@ def emit_github_actions(
             lines.append("    steps:")
             lines.append("      - uses: actions/checkout@v4")
             lines.append(f"      - name: Run {step}")
-            lines.append(f"        run: echo "Execute extern '{step}'"")
+            lines.append(f'        run: echo "Execute extern {step}"')
             lines.append("")
             prev_job = job_id
 
