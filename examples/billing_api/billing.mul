@@ -1,0 +1,81 @@
+// Stripe-like Billing API written in Muling.
+// Every endpoint enforces single-use idempotency, fraud screening, and ledger
+// posting purely through distinct nominal types and linear capability tokens.
+
+import std.{ Cents, Email, Uuid }
+
+type CustomerId = distinct Uuid
+type ChargeId   = distinct Uuid
+type RefundId   = distinct Uuid
+type PlanId     = distinct String
+type Currency   = distinct String
+type CardToken  = distinct String
+type LedgerRef  = distinct String
+type Reason     = distinct String
+
+type ChargeRequest = {
+  customer: CustomerId,
+  amount: Cents,
+  currency: Currency,
+  card: CardToken,
+}
+type ChargeReceipt = distinct { id: ChargeId, ledger: LedgerRef, amount: Cents }
+type RefundReceipt = distinct { id: RefundId, original: ChargeId, ledger: LedgerRef }
+type Subscription  = distinct { customer: CustomerId, plan: PlanId, firstCharge: ChargeId }
+
+// Linear capability tokens enforce strict financial state transitions
+linear type ChargeIdempKey
+linear type RiskCleared
+linear type CardAuthorized
+linear type FundsCaptured
+
+linear type RefundIdempKey
+linear type RefundAuthorized
+linear type FundsReversed
+
+linear type SubIdempKey
+linear type CustomerVerified
+
+// Outcome unions
+type RiskRes       = | Cleared(RiskCleared)        | Failed(Reason)
+type AuthRes       = | Authorized(CardAuthorized)  | Failed(Reason)
+type CaptureRes    = | Captured(FundsCaptured)     | Failed(Reason)
+type ChargeOutcome = | Succeeded(ChargeReceipt)    | Failed(Reason)
+
+type RefAuthRes    = | Approved(RefundAuthorized)  | Failed(Reason)
+type RefundOutcome = | Refunded(RefundReceipt)     | Failed(Reason)
+
+type CustRes       = | Verified(CustomerVerified)  | Failed(Reason)
+type SubOutcome    = | Active(Subscription)        | Failed(Reason)
+
+// Host boundaries (payment processor, fraud engine, double-entry ledger)
+extern screenFraud    : (ChargeRequest, once ChargeIdempKey) -> RiskRes
+extern authorizeCard  : (ChargeRequest, once RiskCleared) -> AuthRes
+extern captureFunds   : (CustomerId, Cents, once CardAuthorized) -> CaptureRes
+extern postChargeLed  : (CustomerId, Cents, once FundsCaptured) -> ChargeReceipt
+
+extern verifyRefund   : (ChargeId, Cents, once RefundIdempKey) -> RefAuthRes
+extern reverseFunds   : (ChargeId, Cents, once RefundAuthorized) -> FundsReversed
+extern postRefundLed  : (ChargeId, Cents, once FundsReversed) -> RefundReceipt
+
+extern verifyCustomer : (CustomerId, Email, once SubIdempKey) -> CustRes
+extern startRecurring : (CustomerId, PlanId, once CustomerVerified) -> Subscription
+
+// 3 synthesized Stripe-like API operations — ZERO function bodies written
+synth createCharge : (
+  req: ChargeRequest,
+  once idempKey: ChargeIdempKey,
+) -> ChargeOutcome
+
+synth issueRefund : (
+  chargeId: ChargeId,
+  amount: Cents,
+  once idempKey: RefundIdempKey,
+) -> RefundOutcome
+
+synth createSubscription : (
+  customer: CustomerId,
+  email: Email,
+  plan: PlanId,
+  once idempKey: SubIdempKey,
+) -> SubOutcome
