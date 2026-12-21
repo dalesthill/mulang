@@ -1,0 +1,52 @@
+// Support Ticket Web API written in Inhabit.
+// Both HTTP route handlers are synthesized strictly from types + linear tokens.
+
+import std.{ Email, Uuid }
+
+type TenantId   = distinct Uuid
+type TicketId   = distinct Uuid
+type AgentId    = distinct Uuid
+type AuthHeader = distinct String
+type Summary    = distinct String
+type Note       = distinct String
+type Reason     = distinct String
+
+type TicketDraft = { summary: Summary, customerEmail: Email }
+type Ticket      = distinct { id: TicketId, tenant: TenantId, summary: Summary }
+type Resolution  = distinct { id: TicketId, agent: AgentId, note: Note }
+
+// Linear capability tokens enforce auth -> DB/audit -> response ordering
+linear type CreateRequest
+linear type ResolveRequest
+linear type CreateAuth
+linear type ResolveAuth
+linear type TicketCreated
+linear type AuditWritten
+
+type CreateAuthRes  = | Authenticated(CreateAuth)  | Error(Reason)
+type ResolveAuthRes = | Authenticated(ResolveAuth) | Error(Reason)
+type SaveResult     = | Saved(TicketCreated)       | Error(Reason)
+type TicketOutcome  = | Ok(Ticket)                 | Error(Reason)
+type ResolveOutcome = | Resolved(Resolution)       | Error(Reason)
+
+extern verifyCreateJwt  : (AuthHeader, once CreateRequest) -> CreateAuthRes
+extern verifyResolveJwt : (AuthHeader, once ResolveRequest) -> ResolveAuthRes
+extern insertDraft      : (TenantId, TicketDraft, once CreateAuth) -> SaveResult
+extern sendAck          : (Email, once TicketCreated) -> Ticket
+extern writeAudit       : (TicketId, AgentId, Note, once ResolveAuth) -> AuditWritten
+extern markClosed       : (TicketId, AgentId, Note, once AuditWritten) -> Resolution
+
+synth createTicket : (
+  auth: AuthHeader,
+  tenant: TenantId,
+  draft: TicketDraft,
+  once req: CreateRequest,
+) -> TicketOutcome
+
+synth resolveTicket : (
+  auth: AuthHeader,
+  ticketId: TicketId,
+  agent: AgentId,
+  note: Note,
+  once req: ResolveRequest,
+) -> ResolveOutcome
