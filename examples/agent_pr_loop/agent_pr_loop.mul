@@ -1,0 +1,44 @@
+// Agentic PR cycle with deterministic CI gate.
+// Enforces: implement -> runTestsAndLint -> reviewPatch -> openPr -> formatPrUrl.
+// A PR can never be opened unless tests/lint pass AND the reviewer agent approves.
+
+import std.{ Uuid }
+
+type RepoSlug = distinct String
+type Branch   = distinct String
+type SpecText = distinct String
+type TaskId   = distinct Uuid
+type PrUrl    = distinct String
+type Feedback = distinct String
+
+type TaskSpec = {
+  id: TaskId,
+  repo: RepoSlug,
+  branch: Branch,
+  spec: SpecText,
+}
+
+// Linear capability tokens enforce strict agent & CI handoffs
+linear type AttemptToken     // budget for one bounded cycle
+linear type PatchProduced    // coder agent produced a git diff
+linear type ChecksPassed     // deterministic tests + lint succeeded
+linear type ReviewPassed     // independent reviewer agent approved
+linear type PrCreated        // PR opened on GitHub
+
+type ImplRes   = | Implemented(PatchProduced) | NeedsRetry(Feedback)
+type CheckRes  = | Passed(ChecksPassed)       | Failed(Feedback)
+type ReviewRes = | Approved(ReviewPassed)     | ChangesRequested(Feedback)
+type CycleOut  = | PrOpened(PrUrl)            | Retry(Feedback)
+
+// Host boundaries (agents, deterministic CI runner, GitHub API)
+extern implementTask   : (TaskSpec, once AttemptToken) -> ImplRes
+extern runTestsAndLint : (TaskSpec, once PatchProduced) -> CheckRes
+extern reviewPatch     : (TaskSpec, once ChecksPassed) -> ReviewRes
+extern openPr          : (RepoSlug, Branch, once ReviewPassed) -> PrCreated
+extern formatPrUrl     : (TaskId, once PrCreated) -> PrUrl
+
+// Synthesized single cycle — wrap in a bounded retry loop in the host runner
+synth runAgentCycle : (
+  task: TaskSpec,
+  once attempt: AttemptToken,
+) -> CycleOut

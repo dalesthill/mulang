@@ -176,7 +176,7 @@ def compile_source(
         # Make synthesized function available to downstream synths!
         env_fns.append(FnEntry(syn.name, syn_sig))
 
-    from .codegen import emit_rust, emit_typescript, emit_javascript, emit_python, emit_container_bundle
+    from .codegen import emit_rust, emit_typescript, emit_javascript, emit_python, emit_container_bundle, emit_github_actions
 
     files: dict[str, str] = {}
     if target == "container":
@@ -190,8 +190,10 @@ def compile_source(
         code = emit_javascript(program, synthesized)
     elif target == "py":
         code = emit_python(program, synthesized)
+    elif target == "gha":
+        code = emit_github_actions(program, synthesized, resolved_types)
     else:
-        raise CompileError(f"Unknown target '{target}'. Choose one of: container, rs, ts, js, py.")
+        raise CompileError(f"Unknown target '{target}'. Choose one of: container, rs, ts, js, py, gha.")
 
     return CompileResult(
         program=program,

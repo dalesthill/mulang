@@ -321,3 +321,24 @@ class TestContainerTarget(unittest.TestCase):
             self.assertTrue((out_dir / "Cargo.toml").is_file())
             self.assertTrue((out_dir / "src" / "lib.rs").is_file())
             self.assertTrue((out_dir / "src" / "main.rs").is_file())
+
+
+class TestAgentPrLoop(unittest.TestCase):
+    def test_agent_pr_loop_emits_rust_with_ci_gate(self):
+        res = compile_file(EXAMPLES_DIR / "agent_pr_loop" / "agent_pr_loop.mul", target="rs", max_depth=16)
+        self.assertIn("externs.implement_task(", res.code)
+        self.assertIn("externs.run_tests_and_lint(", res.code)
+        self.assertIn("externs.review_patch(", res.code)
+        self.assertIn("externs.open_pr(", res.code)
+        self.assertIn("CheckRes::Passed(", res.code)
+        self.assertIn("ReviewRes::Approved(", res.code)
+
+    def test_agent_pr_loop_emits_gha_workflow_yaml(self):
+        res = compile_file(EXAMPLES_DIR / "agent_pr_loop" / "agent_pr_loop.mul", target="gha", max_depth=16)
+        self.assertIn("name: Muling Synthesized Workflow", res.code)
+        self.assertIn("implement-task:", res.code)
+        self.assertIn("run-tests-and-lint:", res.code)
+        self.assertIn("needs: [implement-task]", res.code)
+        self.assertIn("needs: [run-tests-and-lint]", res.code)
+        self.assertIn("needs: [review-patch]", res.code)
+        self.assertIn("pull-requests: write", res.code)

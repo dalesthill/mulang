@@ -16,7 +16,7 @@ def main(argv: list[str] | None = None) -> int:
 
     comp = sub.add_parser("compile", help="Synthesize and emit code from an .mul file.")
     comp.add_argument("input", help="Path to .mul source file")
-    comp.add_argument("--target", "-t", choices=["container", "rs", "ts", "js", "py"], default="container")
+    comp.add_argument("--target", "-t", choices=["container", "rs", "ts", "js", "py", "gha"], default="container")
     comp.add_argument("--out", "-o", help="Output file path (or bundle directory for --target container)")
     comp.add_argument("--allow-first", action="store_true", help="Pick the first valid proof if ambiguous")
     comp.add_argument("--max-depth", type=int, default=5, help="Maximum proof search depth")
