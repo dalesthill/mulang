@@ -280,6 +280,23 @@ class TestRustEmitter(unittest.TestCase):
         self.assertIn("externs.record_ledger(", res.code)
 
 
+    def test_billing_emits_qualified_matches_and_borrows(self):
+        res = compile_file(EXAMPLES_DIR / "billing_api" / "billing.mul", target="rs", max_depth=12)
+        self.assertIn("pub type Uuid = String;", res.code)
+        self.assertIn("pub type Cents = i64;", res.code)
+        self.assertIn("pub type Email = String;", res.code)
+        self.assertIn("fn screen_fraud(&self, arg0: &ChargeRequest, arg1: ChargeIdempKey) -> RiskRes;", res.code)
+        self.assertIn("RiskRes::Cleared(", res.code)
+        self.assertIn("RiskRes::Failed(", res.code)
+        self.assertIn("AuthRes::Authorized(", res.code)
+        self.assertIn("AuthRes::Failed(", res.code)
+        self.assertIn("CaptureRes::Captured(", res.code)
+        self.assertIn("CaptureRes::Failed(", res.code)
+        self.assertIn("RefAuthRes::Approved(", res.code)
+        self.assertIn("CustRes::Verified(", res.code)
+        self.assertIn("&req.customer", res.code)
+
+
 class TestContainerTarget(unittest.TestCase):
     def test_container_is_default_target_and_emits_scratch_bundle(self):
         res = compile_file(EXAMPLES_DIR / "billing_api" / "billing.mul", max_depth=12)

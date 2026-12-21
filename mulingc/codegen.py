@@ -369,6 +369,46 @@ def _rs_type(t: Type) -> str:
     return "()"
 
 
+def _rs_is_copy_or_slice(t: Type, resolved_types: dict[str, Type]) -> bool:
+    if isinstance(t, UnitType):
+        return True
+    if isinstance(t, PrimType):
+        return t.name in ("Int", "Float", "Bool")
+    if isinstance(t, GenericType):
+        if t.name in ("Sorted", "NonEmpty", "Unique"):
+            return True
+        if t.name in ("IndexIn", "Absent"):
+            return True
+    if isinstance(t, NamedType):
+        if t.name in ("Cents", "Percent"):
+            return True
+        rt = resolved_types.get(t.name)
+        if rt is not None and not isinstance(rt, (DistinctType, LinearType)):
+            return _rs_is_copy_or_slice(rt, resolved_types)
+    if isinstance(t, RefinedType):
+        return _rs_is_copy_or_slice(t.base, resolved_types)
+    return False
+
+
+def _rs_is_borrowed_param(pt: Type, is_linear: bool, resolved_types: dict[str, Type]) -> bool:
+    if is_linear or isinstance(pt, LinearType):
+        return False
+    if isinstance(pt, NamedType) and isinstance(resolved_types.get(pt.name), LinearType):
+        return False
+    if isinstance(pt, ArrowType):
+        return False
+    if _rs_is_copy_or_slice(pt, resolved_types):
+        return False
+    return True
+
+
+def _rs_param_type(pt: Type, is_linear: bool, resolved_types: dict[str, Type]) -> str:
+    base = _rs_type(pt)
+    if _rs_is_borrowed_param(pt, is_linear, resolved_types):
+        return f"&{base}"
+    return base
+
+
 def _rs_expr(term: Term, union_names: dict[str, str] | None = None, cur_ret_name: str = "") -> str:
     if isinstance(term, VarTerm):
         return term.name
@@ -393,7 +433,6 @@ def _rs_expr(term: Term, union_names: dict[str, str] | None = None, cur_ret_name
     if isinstance(term, CallTerm):
         fn = _rs_snake(term.fn)
         args = ", ".join(_rs_expr(a, union_names, cur_ret_name) for a in term.args)
-        # If local callable param (not extern), don't prefix externs.
         return f"externs.{fn}({args})"
     if isinstance(term, LambdaTerm):
         ps = ", ".join(term.params)
@@ -410,17 +449,37 @@ def _rs_stmt(
     cur_ret_name: str = "",
     local_callables: set[str] | None = None,
     extern_names: set[str] | None = None,
+    extern_ret_types: dict[str, str] | None = None,
+    extern_borrow_flags: dict[str, list[bool]] | None = None,
+    var_types: dict[str, str] | None = None,
+    borrowed_vars: set[str] | None = None,
 ) -> str:
     pad = " " * indent
     lc = local_callables or set()
     en = extern_names or set()
+    ert = extern_ret_types or {}
+    ebf = extern_borrow_flags or {}
+    vt = var_types or {}
+    bv = borrowed_vars or set()
+
+    def call_arg_expr(a: Term, wants_borrow: bool) -> str:
+        rendered = expr(a)
+        if wants_borrow:
+            if isinstance(a, VarTerm) and a.name in bv:
+                return rendered
+            return f"&{rendered}"
+        return rendered
 
     def expr(t: Term) -> str:
         if isinstance(t, CallTerm) and t.fn in lc and t.fn not in en:
             args = ", ".join(expr(a) for a in t.args)
             return f"{t.fn}({args})"
         if isinstance(t, CallTerm) and t.fn in en:
-            args = ", ".join(expr(a) for a in t.args)
+            flags = ebf.get(t.fn, [False] * len(t.args))
+            args = ", ".join(
+                call_arg_expr(a, flags[i] if i < len(flags) else False)
+                for i, a in enumerate(t.args)
+            )
             return f"externs.{_rs_snake(t.fn)}({args})"
         if isinstance(t, VariantTerm):
             ep = f"{cur_ret_name}::" if cur_ret_name else ""
@@ -438,36 +497,47 @@ def _rs_stmt(
         if isinstance(t, LambdaTerm):
             ps = ", ".join(t.params)
             if isinstance(t.body, (LetTerm, MatchTerm)):
-                return f"move |{ps}| {{\n" + _rs_stmt(t.body, indent + 4, union_names, cur_ret_name, lc, en) + f"\n{pad}}}"
+                return (
+                    f"move |{ps}| {{\n"
+                    + _rs_stmt(t.body, indent + 4, union_names, cur_ret_name, lc, en, ert, ebf, vt, bv)
+                    + f"\n{pad}}}"
+                )
             return f"move |{ps}| {expr(t.body)}"
         if isinstance(t, (LetTerm, MatchTerm)):
-            return "{\n" + _rs_stmt(t, indent + 4, union_names, cur_ret_name, lc, en) + f"\n{pad}}}"
+            return (
+                "{\n"
+                + _rs_stmt(t, indent + 4, union_names, cur_ret_name, lc, en, ert, ebf, vt, bv)
+                + f"\n{pad}}}"
+            )
         return _rs_expr(t, union_names, cur_ret_name)
 
     if isinstance(term, LetTerm):
         nxt_lc = set(lc)
-        if isinstance(term.value, CallTerm) and term.name.startswith("fn"):
-            nxt_lc.add(term.name)
-        return f"{pad}let {term.name} = {expr(term.value)};\n{_rs_stmt(term.body, indent, union_names, cur_ret_name, nxt_lc, en)}"
+        nxt_vt = dict(vt)
+        if isinstance(term.value, CallTerm):
+            if term.name.startswith("fn"):
+                nxt_lc.add(term.name)
+            if term.value.fn in ert:
+                nxt_vt[term.name] = ert[term.value.fn]
+        return (
+            f"{pad}let {term.name} = {expr(term.value)};\n"
+            + _rs_stmt(term.body, indent, union_names, cur_ret_name, nxt_lc, en, ert, ebf, nxt_vt, bv)
+        )
 
     if isinstance(term, MatchTerm):
         scrut = expr(term.scrutinee)
+        scrut_enum = vt.get(scrut, "")
+        if not scrut_enum and isinstance(term.scrutinee, CallTerm) and term.scrutinee.fn in ert:
+            scrut_enum = ert[term.scrutinee.fn]
         lines = [f"{pad}match {scrut} {{"]
         for br in term.branches:
-            # Use the variant tag directly; Rust matches `EnumName::Tag(v)` via wildcard path or short alias
-            pat = f"{br.tag}({br.var_name})" if br.var_name else br.tag
-            lines.append(f"{pad}    _v => unreachable!(),")
-            break
-        # Emit clean variant match using detected enum name if available
-        lines = [f"{pad}match {scrut} {{"]
-        for br in term.branches:
-            enum_name = (union_names or {}).get(br.tag, "")
-            # Prefer exact enum name recorded for the scrutinee's producer
+            enum_name = scrut_enum or (union_names or {}).get(br.tag, "")
+            qual = f"{enum_name}::" if enum_name else ""
             if br.var_name:
-                lines.append(f"{pad}    {enum_name}{br.tag}({br.var_name}) => {{")
+                lines.append(f"{pad}    {qual}{br.tag}({br.var_name}) => {{")
             else:
-                lines.append(f"{pad}    {enum_name}{br.tag} => {{")
-            lines.append(_rs_stmt(br.body, indent + 8, union_names, cur_ret_name, lc, en))
+                lines.append(f"{pad}    {qual}{br.tag} => {{")
+            lines.append(_rs_stmt(br.body, indent + 8, union_names, cur_ret_name, lc, en, ert, ebf, vt, bv))
             lines.append(f"{pad}    }}")
         lines.append(f"{pad}}}")
         return "\n".join(lines)
@@ -503,10 +573,48 @@ def emit_rust(program: Program, synthesized: dict[str, LambdaTerm], resolved_typ
     lines = [
         "// Generated by mulingc v0.1 — do not edit manually.",
         "// Linear capability tokens omit Clone/Copy so Rust enforces single-use natively.",
+        "// Unrestricted parameters are borrowed (&T); only `once` capability tokens move.",
         "",
     ]
 
+    # Emit stdlib type aliases when imported so generated Rust compiles with zero external crates
+    std_alias_map = {
+        "Email": "String",
+        "Uuid": "String",
+        "Cents": "i64",
+        "Percent": "u8",
+    }
+    emitted_aliases: set[str] = set()
+    for imp in program.imports:
+        if imp.module == "std":
+            for sym in imp.names:
+                if sym in std_alias_map and sym not in emitted_aliases:
+                    lines.append(f"pub type {sym} = {std_alias_map[sym]};")
+                    emitted_aliases.add(sym)
+    if emitted_aliases:
+        lines.append("")
+
     extern_names = {e.name for e in program.externs}
+    extern_ret_types: dict[str, str] = {}
+    extern_borrow_flags: dict[str, list[bool]] = {}
+    for ext in program.externs:
+        if isinstance(ext.signature.ret, NamedType):
+            extern_ret_types[ext.name] = ext.signature.ret.name
+        extern_borrow_flags[ext.name] = [
+            _rs_is_borrowed_param(p.type, p.linear, resolved_types)
+            for p in ext.signature.params
+        ]
+
+    # Track union variant tags as a fallback when a scrutinee type isn't bound directly
+    union_names: dict[str, str] = {}
+    tag_counts: dict[str, int] = {}
+    for td in program.types:
+        if isinstance(td.type, UnionType):
+            for v in td.type.variants:
+                tag_counts[v.tag] = tag_counts.get(v.tag, 0) + 1
+                union_names[v.tag] = td.name
+    unique_union_names = {tag: name for tag, name in union_names.items() if tag_counts[tag] == 1}
+
     # Map each type declaration name to its generated Rust definition
     for td in program.types:
         rt = resolved_types[td.name]
@@ -550,7 +658,7 @@ def emit_rust(program: Program, synthesized: dict[str, LambdaTerm], resolved_typ
         lines.append("pub trait Externs {")
         for ext in program.externs:
             ps = ", ".join(
-                f"{p.name or f'arg{i}'}: {_rs_type(p.type)}"
+                f"{p.name or f'arg{i}'}: {_rs_param_type(p.type, p.linear, resolved_types)}"
                 for i, p in enumerate(ext.signature.params)
             )
             ret = _rs_type(ext.signature.ret)
@@ -588,15 +696,31 @@ def emit_rust(program: Program, synthesized: dict[str, LambdaTerm], resolved_typ
         if program.externs:
             ps.append("externs: &E")
         local_callables: set[str] = set()
+        borrowed_vars: set[str] = set()
         for i, pname in enumerate(lam.params):
-            pt = syn.signature.params[i].type
-            if isinstance(pt, ArrowType):
+            p = syn.signature.params[i]
+            if isinstance(p.type, ArrowType):
                 local_callables.add(pname)
-            ps.append(f"{pname}: {_rs_type(pt)}")
+            if _rs_is_borrowed_param(p.type, p.linear, resolved_types):
+                borrowed_vars.add(pname)
+            ps.append(f"{pname}: {_rs_param_type(p.type, p.linear, resolved_types)}")
 
         lines.append(f"// Synthesized from: synth {syn.name} : {syn.signature}")
         lines.append(f"pub fn {fn_name}{gen_str}({', '.join(ps)}) -> {ret_type} {{")
-        lines.append(_rs_stmt(lam.body, indent=4, union_names={}, cur_ret_name=ret_name, local_callables=local_callables, extern_names=extern_names))
+        lines.append(
+            _rs_stmt(
+                lam.body,
+                indent=4,
+                union_names=unique_union_names,
+                cur_ret_name=ret_name,
+                local_callables=local_callables,
+                extern_names=extern_names,
+                extern_ret_types=extern_ret_types,
+                extern_borrow_flags=extern_borrow_flags,
+                var_types={},
+                borrowed_vars=borrowed_vars,
+            )
+        )
         lines.append("}")
         lines.append("")
 
