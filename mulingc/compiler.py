@@ -25,6 +25,7 @@ class CompileResult:
     code: str
     target: str
     warnings: list[str] = field(default_factory=list)
+    files: dict[str, str] = field(default_factory=dict)
 
 
 def resolve_types(program: Program, warnings: list[str] | None = None) -> tuple[dict[str, Type], set[str]]:
@@ -102,9 +103,10 @@ def _resolve_arrow(sig: ArrowType, resolver) -> ArrowType:
 
 def compile_source(
     source: str,
-    target: str = "rs",
+    target: str = "container",
     allow_first: bool = False,
     max_depth: int = 7,
+    crate_name: str = "muling_app",
 ) -> CompileResult:
     try:
         program = parse(source)
@@ -174,9 +176,13 @@ def compile_source(
         # Make synthesized function available to downstream synths!
         env_fns.append(FnEntry(syn.name, syn_sig))
 
-    from .codegen import emit_rust, emit_typescript, emit_javascript, emit_python
+    from .codegen import emit_rust, emit_typescript, emit_javascript, emit_python, emit_container_bundle
 
-    if target == "rs":
+    files: dict[str, str] = {}
+    if target == "container":
+        files = emit_container_bundle(program, synthesized, resolved_types, crate_name=crate_name)
+        code = files["Dockerfile"]
+    elif target == "rs":
         code = emit_rust(program, synthesized, resolved_types)
     elif target == "ts":
         code = emit_typescript(program, synthesized, resolved_types)
@@ -185,7 +191,7 @@ def compile_source(
     elif target == "py":
         code = emit_python(program, synthesized)
     else:
-        raise CompileError(f"Unknown target '{target}'. Choose one of: rs, ts, js, py.")
+        raise CompileError(f"Unknown target '{target}'. Choose one of: container, rs, ts, js, py.")
 
     return CompileResult(
         program=program,
@@ -193,14 +199,15 @@ def compile_source(
         code=code,
         target=target,
         warnings=warnings,
+        files=files,
     )
 
 
 def compile_file(
     path: str | Path,
-    target: str = "rs",
+    target: str = "container",
     allow_first: bool = False,
     max_depth: int = 7,
 ) -> CompileResult:
     src = Path(path).read_text(encoding="utf-8")
-    return compile_source(src, target=target, allow_first=allow_first, max_depth=max_depth)
+    return compile_source(src, target=target, allow_first=allow_first, max_depth=max_depth, crate_name=Path(path).stem)

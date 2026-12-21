@@ -278,3 +278,29 @@ class TestRustEmitter(unittest.TestCase):
         self.assertIn("pub fn process_invoice<E: Externs>", res.code)
         self.assertIn("externs.check_sanctions(", res.code)
         self.assertIn("externs.record_ledger(", res.code)
+
+
+class TestContainerTarget(unittest.TestCase):
+    def test_container_is_default_target_and_emits_scratch_bundle(self):
+        res = compile_file(EXAMPLES_DIR / "billing_api" / "billing.mul", max_depth=12)
+        self.assertEqual(res.target, "container")
+        expected = {"Dockerfile", ".dockerignore", "Cargo.toml", "src/lib.rs", "src/main.rs"}
+        self.assertEqual(set(res.files.keys()), expected)
+        self.assertIn("FROM scratch", res.files["Dockerfile"])
+        self.assertIn("x86_64-unknown-linux-musl", res.files["Dockerfile"])
+        self.assertIn('name = "billing"', res.files["Cargo.toml"])
+        self.assertIn("pub fn create_charge", res.files["src/lib.rs"])
+        self.assertIn("createCharge", res.files["src/main.rs"])
+
+    def test_cli_writes_container_bundle_directory(self):
+        import tempfile
+        from mulingc.__main__ import main as cli_main
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "billing_img"
+            rc = cli_main(["compile", str(EXAMPLES_DIR / "billing_api" / "billing.mul"), "--max-depth", "12", "--out", str(out_dir)])
+            self.assertEqual(rc, 0)
+            self.assertTrue((out_dir / "Dockerfile").is_file())
+            self.assertTrue((out_dir / "Cargo.toml").is_file())
+            self.assertTrue((out_dir / "src" / "lib.rs").is_file())
+            self.assertTrue((out_dir / "src" / "main.rs").is_file())
