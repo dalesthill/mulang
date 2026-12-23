@@ -1,4 +1,4 @@
-// Stripe-like Billing API written in Muling.
+// Stripe-like Billing API written in Mulang.
 // Every endpoint enforces single-use idempotency, fraud screening, and ledger
 // posting purely through distinct nominal types and linear capability tokens.
 

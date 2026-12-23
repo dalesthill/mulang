@@ -2,7 +2,7 @@
 
 import unittest
 from pathlib import Path
-from mulingc import compile_source, compile_file, CompileError
+from mulangc import compile_source, compile_file, CompileError
 
 EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 
@@ -311,7 +311,7 @@ class TestContainerTarget(unittest.TestCase):
 
     def test_cli_writes_container_bundle_directory(self):
         import tempfile
-        from mulingc.__main__ import main as cli_main
+        from mulangc.__main__ import main as cli_main
 
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = Path(tmp) / "billing_img"
@@ -335,7 +335,7 @@ class TestAgentPrLoop(unittest.TestCase):
 
     def test_agent_pr_loop_emits_gha_workflow_yaml(self):
         res = compile_file(EXAMPLES_DIR / "agent_pr_loop" / "agent_pr_loop.mul", target="gha", max_depth=16)
-        self.assertIn("name: Muling Synthesized Workflow", res.code)
+        self.assertIn("name: Mulang Synthesized Workflow", res.code)
         self.assertIn("implement-task:", res.code)
         self.assertIn("run-tests-and-lint:", res.code)
         self.assertIn("needs: [implement-task]", res.code)

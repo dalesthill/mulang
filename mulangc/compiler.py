@@ -106,7 +106,7 @@ def compile_source(
     target: str = "container",
     allow_first: bool = False,
     max_depth: int = 7,
-    crate_name: str = "muling_app",
+    crate_name: str = "mulang_app",
 ) -> CompileResult:
     try:
         program = parse(source)

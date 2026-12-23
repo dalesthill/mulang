@@ -1,4 +1,4 @@
-"""CLI entrypoint for mulingc."""
+"""CLI entrypoint for mulangc."""
 
 from __future__ import annotations
 import argparse
@@ -9,8 +9,8 @@ from .compiler import compile_file, CompileError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="mulingc",
-        description="Compile Muling (.mul) type-only programs into a zero-tooling container bundle (default), Rust, TypeScript, JavaScript, or Python.",
+        prog="mulangc",
+        description="Compile Mulang (.mul) type-only programs into a zero-tooling container bundle (default), Rust, TypeScript, JavaScript, or Python.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

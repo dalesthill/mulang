@@ -1,24 +1,24 @@
-# Muling
+# Mulang
 
-A **type-only programming language** and proof-search compiler (`mulingc`). Programs are written entirely as type definitions, linear capability tokens, `extern` contracts, and `synth` targets—no function bodies required.
+A **type-only programming language** and proof-search compiler (`mulangc`). Programs are written entirely as type definitions, linear capability tokens, `extern` contracts, and `synth` targets—no function bodies required.
 
-By default, Muling emits a **container build bundle** (`--target container`: `Dockerfile`, `Cargo.toml`, `src/lib.rs`, `src/main.rs`) that compiles static `musl` Rust into a zero-tooling `FROM scratch` runtime image. It also supports emitting standalone Rust (`--target rs`), TypeScript (`--target ts`), JavaScript (`--target js`), and Python (`--target py`).
+By default, Mulang emits a **container build bundle** (`--target container`: `Dockerfile`, `Cargo.toml`, `src/lib.rs`, `src/main.rs`) that compiles static `musl` Rust into a zero-tooling `FROM scratch` runtime image. It also supports emitting standalone Rust (`--target rs`), TypeScript (`--target ts`), JavaScript (`--target js`), and Python (`--target py`).
 
 ## Quickstart (Docker — no local Python needed)
 
 ```bash
-# Build the mulingc compiler image once
-docker build -t muling .
+# Build the mulangc compiler image once
+docker build -t mulang .
 
 # Emit a FROM scratch container bundle (default target)
-docker run --rm -v "$PWD:/work" muling compile examples/billing_api/billing.mul --max-depth 12 --out dist/billing
+docker run --rm -v "$PWD:/work" mulang compile examples/billing_api/billing.mul --max-depth 12 --out dist/billing
 
 # Build the emitted zero-tooling runtime image
 docker build -t billing dist/billing
 
 # Emit standalone Rust / TypeScript / JavaScript / Python
-docker run --rm -v "$PWD:/work" muling compile examples/checkout.mul --target rs --out checkout.rs
-docker run --rm -v "$PWD:/work" muling compile examples/checkout.mul --target ts --out checkout.ts
+docker run --rm -v "$PWD:/work" mulang compile examples/checkout.mul --target rs --out checkout.rs
+docker run --rm -v "$PWD:/work" mulang compile examples/checkout.mul --target ts --out checkout.ts
 ```
 
 On Windows PowerShell, replace `"$PWD:/work"` with `"${PWD}:/work"`.
@@ -27,8 +27,8 @@ On Windows PowerShell, replace `"$PWD:/work"` with `"${PWD}:/work"`.
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 -m mulingc compile examples/binary_search.mul --out dist/binary_search
-python3 -m mulingc compile examples/billing_api/billing.mul --max-depth 12 --out examples/billing_api/container
+python3 -m mulangc compile examples/binary_search.mul --out dist/binary_search
+python3 -m mulangc compile examples/billing_api/billing.mul --max-depth 12 --out examples/billing_api/container
 ```
 
 ## Examples

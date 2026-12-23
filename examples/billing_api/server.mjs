@@ -1,4 +1,4 @@
-// Zero-dependency Node.js HTTP server for the Muling Stripe-like Billing API.
+// Zero-dependency Node.js HTTP server for the Mulang Stripe-like Billing API.
 // Run: node examples/billing_api/server.mjs
 
 import http from "node:http";
@@ -155,6 +155,6 @@ export function createServer() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT || 3001);
   createServer().listen(port, () => {
-    console.log(`Muling Billing API listening on http://localhost:${port}`);
+    console.log(`Mulang Billing API listening on http://localhost:${port}`);
   });
 }
